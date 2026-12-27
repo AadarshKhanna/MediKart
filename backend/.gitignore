@@ -1,0 +1,3 @@
+.python-runtime/
+app/model/skin_model.tflite
+__pycache__/
