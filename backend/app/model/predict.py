@@ -21,6 +21,8 @@ def infer(image_bytes):
         with Image.open(io.BytesIO(image_bytes)) as source:
             if source.format not in {"JPEG", "PNG", "WEBP"}:
                 raise ValueError("Unsupported image format.")
+            if source.width * source.height > Image.MAX_IMAGE_PIXELS or getattr(source, "n_frames", 1) != 1:
+                raise ValueError("Image exceeds pixel limit or is animated.")
             image = source.convert("RGB").resize((224, 224), Image.Resampling.NEAREST)
     image_array = np.asarray(image, dtype=np.float32)[None, ...] / np.float32(255)
     model = Interpreter(model_path=str(MODEL_DIR / "skin_model.tflite"), num_threads=1)

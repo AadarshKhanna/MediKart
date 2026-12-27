@@ -6,7 +6,7 @@ import UploadForm from "./components/UploadForm";
 import BuyMedicine from "./components/Medicine_Buy/BuyMedicine";
 export default function App() {
   return <Router><Navbar/><div className="pt-32 md:pt-28 min-h-screen bg-gray-100">
-    <div className="bg-amber-100 border-b border-amber-300 text-amber-900 text-center py-2 px-4 text-sm font-medium">Separate staging website • Synthetic data only • No purchases, personal records or production changes</div>
+    <div className="bg-amber-100 border-b border-amber-300 text-amber-900 text-center py-2 px-4 text-sm font-medium">Separate staging website • Isolated prototype • No purchases, personal records or production changes</div>
     <Routes>
       <Route path="/" element={<LandingPage/>}/><Route path="/landing" element={<LandingPage/>}/>
       <Route path="/home" element={<HomePage/>}/><Route path="/skin_detection" element={<UploadForm/>}/>
