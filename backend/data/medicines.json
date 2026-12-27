@@ -1,0 +1,54 @@
+[
+  {
+    "id": "1744747097942",
+    "name": "Minoxidil",
+    "company": "Apollo",
+    "description": "100mg",
+    "category": "skin",
+    "price": 50,
+    "quantity": 245,
+    "restockThreshold": 20,
+    "prescriptionRequired": false,
+    "expiryDate": "2027-06-16",
+    "image": "cetirizine.jpg"
+  },
+  {
+    "id": "1744752140326",
+    "name": "Codeine",
+    "company": "Apollo",
+    "description": "qerty",
+    "category": "painkiller",
+    "price": 100,
+    "quantity": 330,
+    "restockThreshold": 17,
+    "prescriptionRequired": "false",
+    "expiryDate": "2029-02-16",
+    "image": "image-1744752140316.png"
+  },
+  {
+    "id": "1744753022905",
+    "name": "Cetaphil1",
+    "company": "21",
+    "description": "d2",
+    "category": "d2ed",
+    "price": 222,
+    "quantity": 34444434548,
+    "restockThreshold": 10,
+    "prescriptionRequired": "true",
+    "expiryDate": "2025-05-02",
+    "image": "image-1744753022896.png"
+  },
+  {
+    "id": "1747773152107",
+    "name": "Minoxidil",
+    "company": "Apollo",
+    "description": "Hair growth",
+    "category": "Hair",
+    "price": 245,
+    "quantity": 40,
+    "restockThreshold": 17,
+    "prescriptionRequired": "true",
+    "expiryDate": "2027-10-20",
+    "image": "image-1747773152103.png"
+  }
+]
