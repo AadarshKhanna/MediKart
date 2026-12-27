@@ -71,9 +71,9 @@ const readUsers = () => fs.existsSync(usersPath) ? JSON.parse(fs.readFileSync(us
 const readSession = req => {
   const match = (req.headers.cookie || '').match(/(?:^|;\s*)medikart_staging=([^;]+)/);
   if (!match) return false;
-  try { return !!jwt.verify(match[1],secret); } catch { return false; }
+  try { const user=jwt.verify(match[1],secret); return typeof user.email==='string' ? {email:user.email} : false; } catch { return false; }
 };
-const protect = (req,res,next) => readSession(req) ? next() : res.status(401).json({message:'Log in to the separate test site first.'});
+const protect = (req,res,next) => {req.user=readSession(req); if(!req.user)return res.status(401).json({message:'Log in to the separate test site first.'}); next();};
 const sameOrigin = (req,res,next) => req.get('Origin') === origin ? next() : res.status(403).json({message:'Use the separate website.'});
 const json = express.json({limit:'32kb'});
 const cookieOptions = {httpOnly:true, secure:true, sameSite:'strict', maxAge:3600000};
@@ -107,7 +107,7 @@ app.post('/api/signup',sameOrigin,authLimit,json,async(req,res)=>{
   } catch {res.status(500).json({message:'Signup unavailable'});}
 });
 app.post('/api/logout',sameOrigin,(req,res)=>res.clearCookie('medikart_staging',{httpOnly:true,secure:true,sameSite:'strict'}).json({message:'Signed out'}));
-app.get('/api/session',(req,res)=>res.json({authenticated:readSession(req)}));
+app.get('/api/session',(req,res)=>res.json({authenticated:!!readSession(req)}));
 const adminRoutes = require('./routes/adminRoutes');
 const doctorRoutes = require('./routes/doctorRoutes');
 const medicineRoutes = require('./routes/medicineRoutes');
@@ -119,23 +119,8 @@ app.use('/api/medicines',privateMutation,json,medicineRoutes);
 app.use('/images',express.static(path.join(__dirname,'routes','images'),{setHeaders:res=>res.set('X-Content-Type-Options','nosniff')}));
 app.get('/api/order-history',protect,orderController.getOrderHistory);
 app.use('/uploads',protect,express.static(path.join(__dirname,'uploads'),{setHeaders:res=>{res.set('X-Content-Type-Options','nosniff');res.set('Content-Disposition','attachment');}}));
-app.post('/api/orders',sameOrigin,protect,json,(req,res)=>{
-  try {
-    if(!Array.isArray(req.body?.cart)||req.body.cart.length<1||req.body.cart.length>30)return res.status(400).json({message:'Choose test catalogue items.'});
-    const medicines=JSON.parse(fs.readFileSync(path.join(__dirname,'data','medicines.json'),'utf8'));
-    const ordersPath=path.join(__dirname,'data','orders.json');
-    const orders=JSON.parse(fs.readFileSync(ordersPath,'utf8'));
-    if(orders.length>=1000)return res.status(429).json({message:'Test history limit reached.'});
-    const next=req.body.cart.map(item=>{
-      const med=medicines.find(m=>String(m.id)===String(item.id));
-      if(!med||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>20)throw new Error('Invalid test cart');
-      return {medicineId:med.id,medicineName:med.name,quantity:item.quantity,age:30,address:'Synthetic comparison order',pincode:'000000',prescription:null,timestamp:new Date().toISOString()};
-    });
-    fs.writeFileSync(ordersPath,JSON.stringify([...orders,...next],null,2));
-    res.json({message:'Test order saved. No payment or actual order occurred.',orders:next});
-  } catch {res.status(400).json({message:'Invalid test order.'});}
-});
-app.post(['/api/create-order','/api/verify-payment'],sameOrigin,(req,res)=>res.status(403).json({message:'Real payments are disabled on this separate test website.'}));
+app.use('/api',require('./privateCheckout')({protect,sameOrigin}));
+app.post('/api/orders',sameOrigin,protect,(req,res)=>res.status(409).json({message:'Use the authenticated prescription and test-payment workflow.'}));
 app.use('/api',(req,res)=>res.sendStatus(404));
 app.get('*',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(ui,'index.html'));});
 app.use((req,res)=>res.sendStatus(404));

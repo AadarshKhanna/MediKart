@@ -20,6 +20,18 @@ const totalAmount = subtotal + gstAmount;
   const [pincode, setPincode] = useState("");
   const [age, setAge] = useState("");
   const [prescription, setPrescription] = useState(null);
+  const [prescriptionId,setPrescriptionId]=useState(null);
+  const [consent,setConsent]=useState(false);
+  const [uploading,setUploading]=useState(false);
+  const [uploadMessage,setUploadMessage]=useState('');
+  const uploadPrescription=async()=>{
+    if(!prescription||!consent||uploading)return;
+    if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(prescription.type)||!prescription.size||prescription.size>5*1024*1024){setUploadMessage('Choose a PDF, PNG, JPEG or WebP up to 5 MiB.');return;}
+    setUploading(true);setUploadMessage('');
+    try{const {data}=await axios.post('/api/prescriptions',prescription,{headers:{'Content-Type':prescription.type,'X-Prescription-Consent':'yes'},timeout:40000});setPrescriptionId(data.id);setUploadMessage('Prescription submitted privately. You can view or delete it from View History.');}
+    catch(e){setUploadMessage(e.response?.status===401?'Log in to the test website before submitting.':e.response?.data?.message||'Prescription submission failed.');}
+    finally{setUploading(false);}
+  };
   const getCartQuantity = () => {
   return cart.reduce((total, item) => total + item.quantity, 0);
 };
@@ -84,16 +96,13 @@ const calculateTotal = () => {
   return cart.reduce((total, item) => total + item.price * item.quantity, 0);
 };
 
-const handlePaymentSuccess = async () => {
-  try {
-    await axios.post('/api/orders',{cart:cart.map(({id,quantity})=>({id,quantity}))});
-    alert("Test order added to comparison history. No payment, real order or prescription upload occurred.");
-    setCart([]); setAddress("");setAge("");setPincode("");setPrescription(null);setShowCheckout(false);setShowCart(false);
-  } catch(error) {alert(error.response?.data?.message || 'Test order unavailable.');}
+const handlePaymentSuccess = () => {
+  alert("Razorpay test payment verified. No real money or order fulfillment.");
+  setCart([]);setAddress("");setAge("");setPincode("");setPrescription(null);setPrescriptionId(null);setConsent(false);setUploadMessage("");setShowCheckout(false);setShowCart(false);
 };
 const handlePaymentFailure = (error) => {
-  console.error("Payment failed:", error);
-  alert("Payment failed: " + error.message);
+  
+  setUploadMessage(error.message || "Test payment failed.");
 };
 
   const handleCheckout = () => {
@@ -107,7 +116,7 @@ const submitOrder = () => handlePaymentSuccess();
     
     <div style={styles.container}>
     <Navbar/>
-      <p style={{marginTop:'100px',color:'#92400e',textAlign:'center'}}>Comparison website: test checkout only. Only dummy test orders are saved. Log in to place a test order; no actual patient details or prescriptions are submitted.</p>
+      <p style={{marginTop:'100px',color:'#92400e',textAlign:'center'}}>Comparison website: authenticated private prescription submission and Razorpay test-only checkout. No actual medicine order is fulfilled. Use synthetic test documents and dummy account details.</p>
       <div className="header-bar">
         {showCart ? (
           <button onClick={() => setShowCart(false)} className="back-button">
@@ -240,6 +249,7 @@ const submitOrder = () => handlePaymentSuccess();
               borderRadius: 10,
               width: "90%",
               maxWidth: "400px",
+              maxHeight:"90vh",overflowY:"auto",
             }}
           >
             <h3>Checkout</h3>
@@ -266,14 +276,18 @@ const submitOrder = () => handlePaymentSuccess();
             />
             <input
               type="file"
-              disabled
-              onChange={(e) => setPrescription(e.target.files[0])}
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              disabled={uploading||!!prescriptionId}
+              onChange={(e) => {setPrescription(e.target.files[0]);setConsent(false);setUploadMessage("");}}
               style={styles.input}
             />
             <p style={{ color: "red" }}>
-              Test checkout uses a synthetic prescription placeholder. No real prescription is uploaded.
+              PDF, PNG, JPEG or WebP, up to 5 MiB. Your document is sent to this separate app, encrypted in temporary private storage and not sent to a doctor or payment provider. It may be lost on restart or redeployment; deleted within 24 hours. Use synthetic test documents; do not upload identifying patient records.
             </p>
 
+            <label style={{display:'block',fontSize:'14px'}}><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={uploading||!!prescriptionId}/> I have permission to use this document and consent to uploading it to the isolated test service.</label>
+            <button type="button" onClick={uploadPrescription} disabled={!prescription||!consent||uploading||!!prescriptionId} style={{...styles.checkoutButton,marginTop:10,width:'100%'}}>{uploading?'Submitting...':prescriptionId?'Prescription submitted':'Submit prescription'}</button>
+            {uploadMessage && <p role="status">{uploadMessage}</p>}
             <div style={{
               display: 'flex',
               flexDirection: 'column',
@@ -309,7 +323,8 @@ const submitOrder = () => handlePaymentSuccess();
               </div>
               <RazorpayPayment
                 amount={(calculateTotal() * 1.18).toFixed(2)}
-                orderId={`ORD-${Date.now()}`}
+                cart={cart.map(({id,quantity})=>({id,quantity}))}
+                prescriptionId={prescriptionId}
                 onSuccess={handlePaymentSuccess}
                 onFailure={handlePaymentFailure}
               />
