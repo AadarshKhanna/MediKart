@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "postinstall": "node scripts/install-model.js",
+    "postinstall": "node scripts/install-model.js && npm --prefix staging-ui install --include=dev --no-audit --no-fund && npm --prefix staging-ui run build",
     "start": "node staging.js",
     "test": "node --test test/prediction.test.js"
   },

@@ -14,9 +14,11 @@ let day = new Date().toISOString().slice(0,10);
 let lastRequest = 0;
 app.disable('x-powered-by');
 app.get('/health', (req, res) => res.json({status: 'ok'}));
-app.get('/', (req,res) => {
+const ui = path.join(__dirname,'staging-ui','dist');
+app.use('/assets', express.static(path.join(ui,'assets')));
+app.get(['/', '/landing', '/home', '/skin_detection', '/user'], (req,res) => {
   res.set('Cache-Control','no-store');
-  res.sendFile(path.join(__dirname,'staging-demo.html'));
+  res.sendFile(path.join(ui,'index.html'));
 });
 app.post('/demo/predict', async (req,res) => {
   if (req.get('X-Demo-Request') !== 'synthetic') return res.status(400).json({error:'Only fixed synthetic tests are supported.'});
