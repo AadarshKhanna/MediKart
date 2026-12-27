@@ -84,24 +84,37 @@ const authLimit = (req,res,next) => {
   if(++authAttempts>20)return res.status(429).json({message:'Try again in a minute.'});
   next();
 };
+const normalizeEmail = value => typeof value==='string' ? value.trim().toLowerCase() : '';
+const validEmail = email => {
+  if(!email||email.length>254)return false;
+  const parts=email.split('@');if(parts.length!==2)return false;
+  const [local,domain]=parts;
+  if(!local||local.length>64||local.startsWith('.')||local.endsWith('.')||local.includes('..')||!(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local)))return false;
+  const labels=domain.split('.');
+  return labels.length>=2&&labels.every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))&&/^[a-z][a-z0-9-]*$/i.test(labels[labels.length-1]);
+};
+const validPassword = value => typeof value==='string' && Buffer.byteLength(value,'utf8')>=6 && Buffer.byteLength(value,'utf8')<=72;
 app.post('/api/login',sameOrigin,authLimit,json,async(req,res)=>{
   try{
-    const {email,password}=req.body;
-    if(typeof email!=='string'||typeof password!=='string'||email.length>200||password.length>128)return res.status(400).json({message:'Enter a valid test login.'});
-    const user=readUsers().find(u=>u.email===email);
-    if(!user||!await bcrypt.compare(password,user.password))return res.status(401).json({message:'Invalid credentials'});
-    const session=jwt.sign({email:user.email},secret,{expiresIn:'1h'});
+    const email=normalizeEmail(req.body?.email),password=req.body?.password;
+    if(!validEmail(email)||typeof password!=='string'||!password||Buffer.byteLength(password,'utf8')>72)return res.status(400).json({message:'Enter a valid email and password.'});
+    const user=readUsers().find(u=>normalizeEmail(u.email)===email);
+    if(!user||typeof user.password!=='string'||!await bcrypt.compare(password,user.password))return res.status(401).json({message:'Invalid credentials'});
+    const session=jwt.sign({email},secret,{expiresIn:'1h'});
     res.cookie('medikart_staging',session,cookieOptions).json({token:session,message:'Login successful'});
   } catch {res.status(500).json({message:'Login unavailable'});}
 });
 app.post('/api/signup',sameOrigin,authLimit,json,async(req,res)=>{
   try{
-    const {username,email,password}=req.body;
-    if(typeof username!=='string'||username.length>100||typeof email!=='string'||!/@example\.(com|org|net)$/i.test(email)||email.length>200||typeof password!=='string'||password.length<6||password.length>72)return res.status(400).json({message:'Create a dummy account with an example.com email and a test password (6–72 characters).'});
+    const username=typeof req.body?.username==='string'?req.body.username.trim():'',email=normalizeEmail(req.body?.email),password=req.body?.password;
+    if(!username||username.length>100||!validEmail(email)||!validPassword(password))return res.status(400).json({message:'Enter a username, valid email address, and a password of 6–72 UTF-8 bytes.'});
+    const exists=users=>users.some(u=>normalizeEmail(u.email)===email);
+    if(exists(readUsers()))return res.status(409).json({message:'Email already in use'});
+    const hashed=await bcrypt.hash(password,10);
     const users=readUsers();
-    if(users.some(u=>u.email===email))return res.status(400).json({message:'Email already in use'});
+    if(exists(users))return res.status(409).json({message:'Email already in use'});
     if(users.length>=500)return res.status(429).json({message:'Test account limit reached'});
-    users.push({username,email,password:await bcrypt.hash(password,10)});
+    users.push({username,email,password:hashed});
     fs.writeFileSync(usersPath,JSON.stringify(users,null,2));
     res.status(201).json({message:'Signup successful'});
   } catch {res.status(500).json({message:'Signup unavailable'});}

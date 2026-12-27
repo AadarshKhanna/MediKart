@@ -34,7 +34,7 @@ const Signup = () => {
   return (
     <div className="signup-container">
       <h2>Sign Up</h2>
-      <p>Separate test account: use an example.com email and a unique dummy password, not real credentials.</p>
+      <p>Comparison account: use a valid email and a unique password you do not use elsewhere. No verification email is sent. Accounts are temporary and may be lost on restart or redeployment.</p>
       {error && <p className="error">{error}</p>}
       <form onSubmit={handleSignup}>
         <input type="text" placeholder="Username" onChange={(e) => setFormData({ ...formData, username: e.target.value })} required />

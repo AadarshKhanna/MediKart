@@ -37,7 +37,7 @@ const Login = () => {
     <div className="login-container">
       <div className="login-box">
         <h2 className="login-title">Login</h2>
-        <p>Comparison site: use only your existing dummy account or create a dummy account.</p>
+        <p>Comparison site: use your existing comparison account or sign up. Do not reuse your other account passwords.</p>
         {error && <p className="error">{error}</p>}
         <form onSubmit={handleLogin}>
           <div className="input-group">
