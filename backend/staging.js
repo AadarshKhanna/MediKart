@@ -1,5 +1,8 @@
 const express = require('express');
-const { timingSafeEqual } = require('node:crypto');
+const { timingSafeEqual, randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const path = require('node:path');
 const prediction = require('./routes/predictRoute');
 
@@ -16,10 +19,7 @@ app.disable('x-powered-by');
 app.get('/health', (req, res) => res.json({status: 'ok'}));
 const ui = path.join(__dirname,'staging-ui','dist');
 app.use('/assets', express.static(path.join(ui,'assets')));
-app.get(['/', '/landing', '/home', '/skin_detection', '/user'], (req,res) => {
-  res.set('Cache-Control','no-store');
-  res.sendFile(path.join(ui,'index.html'));
-});
+app.get('/medi.svg', (req,res)=>res.sendFile(path.join(ui,'medi.svg')));
 const maxBytes = 5 * 1024 * 1024;
 const origin = 'https://medikart-prediction-staging-20261227.onrender.com';
 const types = new Set(['image/png','image/jpeg','image/webp']);
@@ -58,11 +58,88 @@ app.post('/demo/predict', (req,res) => {
   });
 });
 app.use('/api', (req, res, next) => {
+  if(req.path !== '/predict') return next();
   const actual = Buffer.from(req.get('X-Staging-Test-Token') || '');
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.sendStatus(401);
   next();
 }, prediction);
-app.use((req,res) => res.sendStatus(404));
-const server = app.listen(port, '0.0.0.0', () => console.log('Prediction staging service ready'));
-server.requestTimeout = 25000;
-server.headersTimeout = 10000;
+
+
+const secret = randomBytes(32);
+const usersPath = path.join(__dirname,'users.json');
+const readUsers = () => fs.existsSync(usersPath) ? JSON.parse(fs.readFileSync(usersPath,'utf8')) : [];
+const readSession = req => {
+  const match = (req.headers.cookie || '').match(/(?:^|;\s*)medikart_staging=([^;]+)/);
+  if (!match) return false;
+  try { return !!jwt.verify(match[1],secret); } catch { return false; }
+};
+const protect = (req,res,next) => readSession(req) ? next() : res.status(401).json({message:'Log in to the separate test site first.'});
+const sameOrigin = (req,res,next) => req.get('Origin') === origin ? next() : res.status(403).json({message:'Use the separate website.'});
+const json = express.json({limit:'32kb'});
+const cookieOptions = {httpOnly:true, secure:true, sameSite:'strict', maxAge:3600000};
+let authAttempts = 0;
+let authWindow = Date.now();
+const authLimit = (req,res,next) => {
+  if(Date.now()-authWindow>60000){authWindow=Date.now();authAttempts=0;}
+  if(++authAttempts>20)return res.status(429).json({message:'Try again in a minute.'});
+  next();
+};
+app.post('/api/login',sameOrigin,authLimit,json,async(req,res)=>{
+  try{
+    const {email,password}=req.body;
+    if(typeof email!=='string'||typeof password!=='string'||email.length>200||password.length>128)return res.status(400).json({message:'Enter a valid test login.'});
+    const user=readUsers().find(u=>u.email===email);
+    if(!user||!await bcrypt.compare(password,user.password))return res.status(401).json({message:'Invalid credentials'});
+    const session=jwt.sign({email:user.email},secret,{expiresIn:'1h'});
+    res.cookie('medikart_staging',session,cookieOptions).json({token:session,message:'Login successful'});
+  } catch {res.status(500).json({message:'Login unavailable'});}
+});
+app.post('/api/signup',sameOrigin,authLimit,json,async(req,res)=>{
+  try{
+    const {username,email,password}=req.body;
+    if(typeof username!=='string'||username.length>100||typeof email!=='string'||!/@example\.(com|org|net)$/i.test(email)||email.length>200||typeof password!=='string'||password.length<6||password.length>72)return res.status(400).json({message:'Create a dummy account with an example.com email and a test password (6–72 characters).'});
+    const users=readUsers();
+    if(users.some(u=>u.email===email))return res.status(400).json({message:'Email already in use'});
+    if(users.length>=500)return res.status(429).json({message:'Test account limit reached'});
+    users.push({username,email,password:await bcrypt.hash(password,10)});
+    fs.writeFileSync(usersPath,JSON.stringify(users,null,2));
+    res.status(201).json({message:'Signup successful'});
+  } catch {res.status(500).json({message:'Signup unavailable'});}
+});
+app.post('/api/logout',sameOrigin,(req,res)=>res.clearCookie('medikart_staging',{httpOnly:true,secure:true,sameSite:'strict'}).json({message:'Signed out'}));
+app.get('/api/session',(req,res)=>res.json({authenticated:readSession(req)}));
+const adminRoutes = require('./routes/adminRoutes');
+const doctorRoutes = require('./routes/doctorRoutes');
+const medicineRoutes = require('./routes/medicineRoutes');
+const orderController = require('./controllers/orderController');
+const privateMutation = (req,res,next) => req.method==='GET' ? next() : sameOrigin(req,res,()=>protect(req,res,next));
+app.use('/api/admin',protect,privateMutation,json,adminRoutes);
+app.use('/api/doctors',protect,privateMutation,json,doctorRoutes);
+app.use('/api/medicines',privateMutation,json,medicineRoutes);
+app.use('/images',express.static(path.join(__dirname,'routes','images'),{setHeaders:res=>res.set('X-Content-Type-Options','nosniff')}));
+app.get('/api/order-history',protect,orderController.getOrderHistory);
+app.use('/uploads',protect,express.static(path.join(__dirname,'uploads'),{setHeaders:res=>{res.set('X-Content-Type-Options','nosniff');res.set('Content-Disposition','attachment');}}));
+app.post('/api/orders',sameOrigin,protect,json,(req,res)=>{
+  try {
+    if(!Array.isArray(req.body?.cart)||req.body.cart.length<1||req.body.cart.length>30)return res.status(400).json({message:'Choose test catalogue items.'});
+    const medicines=JSON.parse(fs.readFileSync(path.join(__dirname,'data','medicines.json'),'utf8'));
+    const ordersPath=path.join(__dirname,'data','orders.json');
+    const orders=JSON.parse(fs.readFileSync(ordersPath,'utf8'));
+    if(orders.length>=1000)return res.status(429).json({message:'Test history limit reached.'});
+    const next=req.body.cart.map(item=>{
+      const med=medicines.find(m=>String(m.id)===String(item.id));
+      if(!med||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>20)throw new Error('Invalid test cart');
+      return {medicineId:med.id,medicineName:med.name,quantity:item.quantity,age:30,address:'Synthetic comparison order',pincode:'000000',prescription:null,timestamp:new Date().toISOString()};
+    });
+    fs.writeFileSync(ordersPath,JSON.stringify([...orders,...next],null,2));
+    res.json({message:'Test order saved. No payment or actual order occurred.',orders:next});
+  } catch {res.status(400).json({message:'Invalid test order.'});}
+});
+app.post(['/api/create-order','/api/verify-payment'],sameOrigin,(req,res)=>res.status(403).json({message:'Real payments are disabled on this separate test website.'}));
+app.use('/api',(req,res)=>res.sendStatus(404));
+app.get('*',(req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(ui,'index.html'));});
+app.use((req,res)=>res.sendStatus(404));
+app.use((error,req,res,next)=>{if(res.headersSent)return next(error);res.status(error.code==='LIMIT_FILE_SIZE'?413:400).json({message:'Invalid test request.'});});
+const server = app.listen(port, '0.0.0.0', () => console.log('MediKart comparison service ready'));
+server.requestTimeout=25000;
+server.headersTimeout=10000;

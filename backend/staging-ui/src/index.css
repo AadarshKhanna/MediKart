@@ -1,2 +1,3 @@
+
 @import "tailwindcss";
-button:not(:disabled){cursor:pointer} button:disabled{cursor:not-allowed;opacity:.65} .upload-container{width:calc(100% - 2rem)} .upload-container .submit-btn:disabled{transform:none} .sample-preview{width:64px;height:64px;background:#000;border-radius:8px;display:block;margin:0 auto 12px;image-rendering:pixelated}
+

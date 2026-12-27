@@ -1,17 +1,77 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import Navbar from "./login/Navbar";
-import LandingPage from "./login/LandingPage";
-import HomePage from "./components/HomePage";
-import UploadForm from "./components/UploadForm";
+import LandingPage from "./login/LandingPage.jsx";
+import Login from "./login/Login.jsx";
+import Signup from "./login/Signup.jsx";
+import Dashboard from "./pages/Dashboard";
+import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import Sidebar from "./components/Sidebar";
+import Restock from "./pages/Restock";
+import AddMedicine from "./pages/AddMedicine";
+import Profile from "./pages/Profile";
+import DoctorsSection from "./pages/DoctorsSection";
+import Settings from "./pages/Settings";
 import BuyMedicine from "./components/Medicine_Buy/BuyMedicine";
-export default function App() {
-  return <Router><Navbar/><div className="pt-32 md:pt-28 min-h-screen bg-gray-100">
-    <div className="bg-amber-100 border-b border-amber-300 text-amber-900 text-center py-2 px-4 text-sm font-medium">Separate staging website • Isolated prototype • No purchases, personal records or production changes</div>
-    <Routes>
-      <Route path="/" element={<LandingPage/>}/><Route path="/landing" element={<LandingPage/>}/>
-      <Route path="/home" element={<HomePage/>}/><Route path="/skin_detection" element={<UploadForm/>}/>
-      <Route path="/user" element={<BuyMedicine/>}/>
-      <Route path="*" element={<Navigate to="/" replace/>}/>
-    </Routes>
-  </div></Router>;
+import ViewHistory from "./pages/ViewHistory";
+import DoctorProfileDashboard from "./pages/docterprofiledashboard.jsx";
+import UploadForm from "./components/UploadForm";
+import HomePage from "./components/HomePage";
+import RestockBill from "./pages/RestockBill.jsx";
+
+function App() {
+  const isAuthenticated = localStorage.getItem("adminToken"); // Authentication check
+
+  return (
+    <Router>
+      <Routes>
+        {/* Redirect to landing page after login */}
+        <Route path="/" element={isAuthenticated ? <Navigate to="/home" /> : <Navigate to="/landing" />} />
+
+        {/* Login & Signup Pages */}
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/adminlogin" element={<Login />} />
+        
+
+        {/* Landing Page (after login) */}
+        <Route path="/landing" element={<LandingPage />} />
+        <Route path="/home" element={<HomePage />} />
+        {/* User Pages */}
+        <Route path="/user" element={<BuyMedicine />} />
+        <Route path="/view-history" element={<ViewHistory />} />
+        <Route path="/skin_detection" element={<UploadForm />} />
+        {/* Protected Routes */}
+        <Route
+          path="/*"
+          element={
+            isAuthenticated ? (
+              <ProtectedRoute
+                element={
+                  <div className="flex h-screen">
+                    <Sidebar />
+                    <main className="flex-1 p-5 overflow-auto">
+                      <Routes>
+                      <Route path="/skin_detection" element={<UploadForm />} />
+                        <Route path="/admindashboard" element={<Dashboard />} />
+                        <Route path="/restock" element={<Restock />} />
+                        <Route path="/restockbill" element={<RestockBill />} />
+                        <Route path="/add-medicine" element={<AddMedicine />} />
+                        <Route path="/profile" element={<Profile />} />
+                        <Route path="/doctors" element={<DoctorsSection />} />
+                        <Route path="/settings" element={<Settings />} />
+                        <Route path="/doctorprofile/:id" element={<DoctorProfileDashboard/>}/>
+                      </Routes>
+                    </main>
+                  </div>
+                }
+              />
+            ) : (
+              <Navigate to="/login" />
+            )
+          }
+        />
+      </Routes>
+    </Router>
+  );
 }
+
+export default App;
